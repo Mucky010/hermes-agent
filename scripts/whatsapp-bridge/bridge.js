@@ -204,6 +204,11 @@ async function startSocket() {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
+      try {
+        writeFileSync('/tmp/hermes-whatsapp-qr.txt', qr, 'utf8');
+      } catch (err) {
+        // Non-fatal: terminal QR still works if the temp file cannot be written.
+      }
       console.log('\n📱 Scan this QR code with WhatsApp on your phone:\n');
       qrcode.generate(qr, { small: true });
       console.log('\nWaiting for scan...\n');

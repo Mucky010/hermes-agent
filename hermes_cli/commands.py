@@ -65,6 +65,10 @@ COMMAND_REGISTRY: list[CommandDef] = [
     # Session
     CommandDef("new", "Start a new session (fresh session ID + history)", "Session",
                aliases=("reset",), args_hint="[name]"),
+    # Pinned early so it survives Telegram's 30-command menu payload cap.
+    # Dispatch still falls through to the installed productivity/adhd skill.
+    CommandDef("adhd", "ADHD executive mode: dump, triage, tiny next action",
+               "Tools & Skills", gateway_only=True),
     CommandDef("topic", "Enable or inspect Telegram DM topic sessions", "Session",
                gateway_only=True, args_hint="[off|help|session-id]"),
     CommandDef("clear", "Clear screen and start a new session", "Session",
@@ -710,7 +714,7 @@ def _collect_gateway_skill_entries(
     except Exception:
         pass
 
-    skill_triples: list[tuple[str, str, str]] = []
+    skill_triples: list[tuple[str, ...]] = []
     try:
         from agent.skill_commands import get_skill_commands
         from tools.skills_tool import SKILLS_DIR
@@ -747,9 +751,24 @@ def _collect_gateway_skill_entries(
             desc = info.get("description", "")
             if len(desc) > desc_limit:
                 desc = desc[:desc_limit - 3] + "..."
-            skill_triples.append((name, desc, cmd_key))
+            # Keep the path as private sort metadata until after clamping so
+            # Telegram can surface newly installed/local skills inside the
+            # 100-command Bot API cap instead of burying them alphabetically.
+            skill_triples.append((name, desc, cmd_key, skill_path))
     except Exception:
         pass
+
+    if platform == "telegram":
+        from pathlib import Path as _Path
+
+        def _telegram_skill_sort_key(entry: tuple[str, ...]) -> tuple[float, str]:
+            try:
+                # Newest first, then stable alphabetical order.
+                return (-_Path(entry[3]).stat().st_mtime, entry[0])
+            except Exception:
+                return (0.0, entry[0])
+
+        skill_triples.sort(key=_telegram_skill_sort_key)
 
     # Clamp names; cmd_key is passed through as extra payload so it survives
     # any clamp-induced renames.
@@ -758,7 +777,7 @@ def _collect_gateway_skill_entries(
     # Skills fill remaining slots — only tier that gets trimmed
     remaining = max(0, max_slots - len(all_entries))
     hidden_count = max(0, len(skill_triples) - remaining)
-    for n, d, k in skill_triples[:remaining]:
+    for n, d, k, _path in skill_triples[:remaining]:
         all_entries.append((n, d, k))
 
     return all_entries[:max_slots], hidden_count

@@ -1550,6 +1550,7 @@ def _run_job_impl(job: dict) -> tuple[bool, str, str, Optional[str]]:
             providers_ignored=pr.get("ignore"),
             providers_order=pr.get("order"),
             provider_sort=pr.get("sort"),
+            openrouter_min_coding_score=(_cfg.get("openrouter") or {}).get("min_coding_score"),
             enabled_toolsets=resolved_enabled_toolsets,
             disabled_toolsets=["cronjob", "messaging", "clarify"],
             quiet_mode=True,
@@ -1559,9 +1560,8 @@ def _run_job_impl(job: dict) -> tuple[bool, str, str, Optional[str]]:
             # Without a workdir, keep cwd context discovery disabled.
             skip_context_files=not bool(_job_workdir),
             load_soul_identity=True,
-            # Most cron jobs skip memory because scheduled system prompts can
-            # pollute user representations.  Explicit memory-sync jobs opt in
-            # by setting enabled_toolsets=[..., "memory", ...].
+            # Cron prompts should not feed memory by default. Explicit memory-sync
+            # jobs opt in by including the memory toolset in enabled_toolsets.
             skip_memory=not cron_memory_allowed,
             platform="cron",
             session_id=_cron_session_id,
